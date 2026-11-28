@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#252941">
+  <title>合页 · 家庭账本</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="ledger.js"></script>
+  <script defer src="views.js"></script>
+  <script defer src="interface.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="rail">
+      <a href="#overview" class="brand" aria-label="合页家庭账本首页"><span class="book-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>合页<small>家庭账本</small></span></a>
+      <nav aria-label="账本导航">
+        <a href="#overview" data-page="overview"><span data-icon="grid"></span>月度总览</a>
+        <a href="#ledger" data-page="ledger"><span data-icon="list"></span>收支流水</a>
+        <a href="#budget" data-page="budget"><span data-icon="wallet"></span>预算管理</a>
+      </nav>
+      <div class="household"><b>林</b><div>林家账本<small>人民币 · CNY</small></div></div>
+    </aside>
+    <main>
+      <header class="topline"><span class="crumb">林家账本 <i>/</i> <b id="crumb-page">月度总览</b></span><span id="storage-status" role="status"><i></i> 已保存在此设备</span></header>
+      <section class="heading">
+        <div><p class="period" id="period"></p><h1 id="title"></h1></div>
+        <div class="toolbar"><div class="month-switch">
+          <button type="button" data-action="prev" aria-label="上一个月"><span data-icon="left"></span></button>
+          <button type="button" data-action="month" id="month-label" aria-label="选择月份"></button>
+          <button type="button" data-action="next" aria-label="下一个月"><span data-icon="right"></span></button>
+        </div><button class="primary" data-action="add" type="button"><span data-icon="plus"></span>记一笔</button></div>
+      </section>
+      <div id="screen"></div>
+    </main>
+  </div>
+  <dialog id="editor" aria-labelledby="dialog-title"><div id="dialog-body"></div></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>
