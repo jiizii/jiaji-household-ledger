@@ -70,8 +70,8 @@
     let message="";
     if(field.type==="number"){
       if(issue.badInput || issue.valueMissing) message="Enter an amount.";
-      else if(issue.rangeUnderflow) message="Enter at least ¥0.01.";
-      else if(issue.rangeOverflow) message="Enter no more than ¥999,999,999.99.";
+      else if(issue.rangeUnderflow) message="Enter at least $0.01.";
+      else if(issue.rangeOverflow) message="Enter no more than $999,999,999.99.";
       else if(issue.stepMismatch) message="Use no more than two decimal places.";
     } else if(field.type==="date" || field.type==="month"){
       const unit=field.type==="date"?"date":"month";
@@ -89,13 +89,13 @@
     const month=Ledger.state.month, now=new Date();
     const day=Math.min(now.getDate(),Ledger.daysIn(month));
     const income=!!row && Ledger.isIncome(row.cat);
-    dialog(row?"Edit Entry":"Add Entry",'<form id="entry-form" data-id="'+esc(row?.id||"")+'"><fieldset class="segmented"><legend class="sr">Transaction type</legend><label><input type="radio" name="kind" value="out" '+(!income?'checked':'')+'>Expense</label><label><input type="radio" name="kind" value="in" '+(income?'checked':'')+'>Income</label></fieldset><label class="field">Amount (¥)<input id="entry-amount" '+fieldAmount+' value="'+(row?(row.cents/100).toFixed(2):'')+'"></label><div class="field-pair"><label class="field">Category<select id="entry-cat">'+opts(income?Ledger.incomes:Ledger.expenses)+'</select></label><label class="field">Date<input id="entry-date" required type="date" min="1000-01-01" max="9999-12-31" value="'+(row?.date||month+'-'+String(day).padStart(2,"0"))+'"></label></div><label class="field">Note <small>(optional)</small><input id="entry-note" type="text" maxlength="80" value="'+esc(row?.note||'')+'"></label><div class="dialog-actions">'+(row?'<button type="button" class="danger-link" data-action="delete" data-id="'+esc(row.id)+'">Delete entry</button>':'')+actionButton("close","Cancel")+'<button class="primary" type="submit">Save entry</button></div></form>');
+    dialog(row?"Edit Entry":"Add Entry",'<form id="entry-form" data-id="'+esc(row?.id||"")+'"><fieldset class="segmented"><legend class="sr">Transaction type</legend><label><input type="radio" name="kind" value="out" '+(!income?'checked':'')+'>Expense</label><label><input type="radio" name="kind" value="in" '+(income?'checked':'')+'>Income</label></fieldset><label class="field">Amount ($)<input id="entry-amount" '+fieldAmount+' value="'+(row?(row.cents/100).toFixed(2):'')+'"></label><div class="field-pair"><label class="field">Category<select id="entry-cat">'+opts(income?Ledger.incomes:Ledger.expenses)+'</select></label><label class="field">Date<input id="entry-date" required type="date" min="1000-01-01" max="9999-12-31" value="'+(row?.date||month+'-'+String(day).padStart(2,"0"))+'"></label></div><label class="field">Note <small>(optional)</small><input id="entry-note" type="text" maxlength="80" value="'+esc(row?.note||'')+'"></label><div class="dialog-actions">'+(row?'<button type="button" class="danger-link" data-action="delete" data-id="'+esc(row.id)+'">Delete entry</button>':'')+actionButton("close","Cancel")+'<button class="primary" type="submit">Save entry</button></div></form>');
     if(row) $("#entry-cat").value=row.cat;
     $("#entry-amount").focus();
   }
   function limitForm(cat) {
     const s=Ledger.summary(), name=cat==="total"?"monthly budget":Ledger.categories[cat][0]+" budget";
-    dialog("Edit "+name,'<form id="limit-form" data-cat="'+cat+'"><p class="dialog-help">'+Views.periodName(Ledger.state.month)+' · Spent '+money(cat==="total"?s.spent:s.totals[cat])+'</p><label class="field">Spending limit (¥)<input id="limit-amount" '+fieldAmount+' value="'+(s.plan[cat]/100)+'"></label><p class="note">The monthly limit and category limits can be set independently.</p><div class="dialog-actions">'+actionButton("close","Cancel")+'<button class="primary" type="submit">Save budget</button></div></form>');
+    dialog("Edit "+name,'<form id="limit-form" data-cat="'+cat+'"><p class="dialog-help">'+Views.periodName(Ledger.state.month)+' · Spent '+money(cat==="total"?s.spent:s.totals[cat])+'</p><label class="field">Spending limit ($)<input id="limit-amount" '+fieldAmount+' value="'+(s.plan[cat]/100)+'"></label><p class="note">The monthly limit and category limits can be set independently.</p><div class="dialog-actions">'+actionButton("close","Cancel")+'<button class="primary" type="submit">Save budget</button></div></form>');
     $("#limit-amount").select();
   }
   function monthForm() {

@@ -19,7 +19,7 @@ const Views = (() => {
   }
   const esc = text => String(text).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
   const fmt = c => (c / 100).toLocaleString("en-US", {minimumFractionDigits: Number(c % 100 !== 0) * 2, maximumFractionDigits: 2});
-  const money = c => "¥" + fmt(c);
+  const money = c => "$" + fmt(c);
   const pct = (c, total) => total > 0 ? Math.round(100 * c / total) : 0;
   const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   const monthName = date => months[Number(date.slice(5,7))-1];
@@ -71,7 +71,7 @@ const Views = (() => {
       '<div class="ticks">'+ticks.map(t=>'<span>'+monthName(month)+' '+t+'</span>').join('')+'</div></figure>';
   }
   function hero(s) {
-    return '<section class="hero"><div class="hero-main"><div class="hero-kicker"><span class="ring-glyph">◒</span> Month-End Balance</div><div class="balance"><small>¥</small>'+fmt(s.balance)+'</div><div class="hero-pair"><div><label>'+icon("down")+' Income</label><strong>'+money(s.income)+'</strong></div><div><label>'+icon("up")+' Expenses</label><strong>'+money(s.spent)+'</strong></div></div></div>'+flowChart(s)+'</section>';
+    return '<section class="hero"><div class="hero-main"><div class="hero-kicker"><span class="ring-glyph">◒</span> Month-End Balance</div><div class="balance"><small>$</small>'+fmt(s.balance)+'</div><div class="hero-pair"><div><label>'+icon("down")+' Income</label><strong>'+money(s.income)+'</strong></div><div><label>'+icon("up")+' Expenses</label><strong>'+money(s.spent)+'</strong></div></div></div>'+flowChart(s)+'</section>';
   }
   function spending(s) {
     const sorted = [...Ledger.expenses].sort((a,b) => s.totals[b]-s.totals[a]);
