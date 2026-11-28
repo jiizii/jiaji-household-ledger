@@ -18,65 +18,126 @@ const Views = (() => {
     return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[key]+'"/></svg>';
   }
   const esc = text => String(text).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-  const fmt = c => (c / 100).toLocaleString("zh-CN", {minimumFractionDigits: Number(c % 100 !== 0) * 2, maximumFractionDigits: 2});
+  const fmt = c => (c / 100).toLocaleString("en-US", {minimumFractionDigits: Number(c % 100 !== 0) * 2, maximumFractionDigits: 2});
   const money = c => "¥" + fmt(c);
   const pct = (c, total) => total > 0 ? Math.round(100 * c / total) : 0;
-  const periodName = m => Number(m.slice(0,4)) + " 年 " + Number(m.slice(5)) + " 月";
+  const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  const monthName = date => months[Number(date.slice(5,7))-1];
+  const periodName = month => monthName(month) + " " + month.slice(0,4);
+  const periodRange = month => monthName(month) + " 1–" + Ledger.daysIn(month) + ", " + month.slice(0,4);
+  const shortDate = date => monthName(date) + " " + Number(date.slice(8));
   const opts = list => list.map(c => '<option value="'+c+'">'+Ledger.categories[c][0]+'</option>').join("");
-  function catIcon(cat) { const [,shape,color] = Ledger.categories[cat]; return '<span class="cat-icon" style="--cat:'+color+'">'+icon(shape)+'</span>'; }
+  function catIcon(cat, over) {
+    const shape = Ledger.categories[cat][1];
+    return '<span class="cat-icon'+(over?' is-over':'')+'">'+icon(shape)+'</span>';
+  }
   function flowChart(s) {
-    const month = Ledger.state.month, count = Ledger.daysIn(month), deltas = Array(count).fill(0);
-    for (const row of s.rows) deltas[Number(row.date.slice(8))-1] += (Ledger.isIncome(row.cat) ? 1 : -1) * row.cents;
-    let running = 0;
-    const values = deltas.map(delta => running += delta);
-    const low = Math.min(0,...values), high = Math.max(0,...values), span = Math.max(100,high-low);
-    const pts = values.map((v,i) => [4+i*400/(count-1), 96-(v-low)*82/span]);
-    const points = pts.map(p => p.map(v => v.toFixed(1)).join(",")).join(" ");
-    const [x,y] = pts.at(-1);
+    const month = Ledger.state.month, count = Ledger.daysIn(month);
+    const deltas = Array(count).fill(0);
+    let largest = null;
+    for (const row of s.rows) {
+      const income = Ledger.isIncome(row.cat);
+      deltas[Number(row.date.slice(8))-1] += income ? row.cents : -row.cents;
+      if (income && (!largest || row.cents > largest.cents ||
+          (row.cents === largest.cents && row.date < largest.date))) largest = row;
+    }
+    let balance = 0;
+    const values = deltas.map(delta => balance += delta);
+    const low = Math.min(0,...values), high = Math.max(0,...values);
+    const heightAt = value => 73 - 52*(value-low)/Math.max(high-low,1);
+    const points = values.map((v,i) => ({x:1+98*i/(count-1), y:heightAt(v)}));
+    const coords = points.map(p => p.x.toFixed(3)+','+p.y.toFixed(3)).join(' ');
+    const last = points.at(-1);
+    let eventLine = '', eventMarkup = '', eventDescription = '';
+    if (largest) {
+      const point = points[Number(largest.date.slice(8))-1];
+      const date = shortDate(largest.date);
+      eventDescription = date+' · Largest Income · '+money(largest.cents);
+      eventLine = '<line class="flow-stem" x1="'+point.x+'" x2="'+point.x+'" y1="'+point.y+'" y2="79"/>';
+      eventMarkup = '<i class="flow-dot" style="left:'+point.x+'%;top:'+point.y+'%"></i>'+
+        '<span class="flow-event" style="left:'+point.x+'%;transform:translateX(-'+point.x+'%)">'+eventDescription+'</span>';
+    }
     const ticks = [1,Math.ceil(count/3),Math.ceil(2*count/3),count];
-    return '<figure class="flow"><figcaption><span><i></i> 每日累计结余</span><small>月内走势</small></figcaption><svg viewBox="0 0 408 110" preserveAspectRatio="none" role="img" aria-label="每日累计结余，最低'+money(low)+'，最高'+money(high)+'，月底'+money(running)+'"><defs><linearGradient id="wash" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f3b482" stop-opacity=".35"/><stop offset="1" stop-color="#f3b482" stop-opacity="0"/></linearGradient></defs><path d="M4 15H404 M4 53H404 M4 96H404" fill="none" stroke="#ffffff" stroke-opacity=".17" stroke-dasharray="3 5"/><polygon points="4,106 '+points+' 404,106" fill="url(#wash)"/><polyline points="'+points+'" fill="none" stroke="#ffc391" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="'+x+'" cy="'+y+'" r="3" fill="#fff1dc"/></svg><div class="ticks">'+ticks.map(t=>'<span>'+String(t).padStart(2,"0")+' 日</span>').join("")+'</div></figure>';
+    return '<figure class="flow" aria-label="Daily running balance. Month-end balance '+money(balance)+(largest?'. '+eventDescription:'')+'">'+
+      '<figcaption><i></i>Daily Running Balance</figcaption><div class="flow-plot">'+
+      '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+
+      '<defs><linearGradient id="wash" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="21" y2="77">'+
+      '<stop class="wash-start"/><stop class="wash-end" offset="1"/></linearGradient></defs>'+
+      '<line class="flow-grid" x1="1" x2="99" y1="'+heightAt(0)+'" y2="'+heightAt(0)+'"/>'+
+      '<polygon points="1,77 '+coords+' 99,77" fill="url(#wash)"/>'+
+      '<polyline class="flow-line" points="'+coords+'"/>'+eventLine+'</svg>'+eventMarkup+
+      '<i class="flow-dot end-dot" style="left:'+last.x+'%;top:'+last.y+'%"></i>'+
+      '<strong class="flow-end" style="top:'+last.y+'%">'+money(balance)+'</strong></div>'+
+      '<div class="ticks">'+ticks.map(t=>'<span>'+monthName(month)+' '+t+'</span>').join('')+'</div></figure>';
   }
   function hero(s) {
-    return '<section class="hero"><div class="hero-main"><div class="hero-kicker"><span class="ring-glyph">◒</span> 本月结余</div><div class="balance"><small>¥</small>'+fmt(s.balance)+'</div><div class="hero-pair"><div><label>'+icon("down")+' 本月收入</label><strong>'+money(s.income)+'</strong></div><div><label>'+icon("up")+' 本月支出</label><strong>'+money(s.spent)+'</strong></div></div></div>'+flowChart(s)+'</section>';
+    return '<section class="hero"><div class="hero-main"><div class="hero-kicker"><span class="ring-glyph">◒</span> Month-End Balance</div><div class="balance"><small>¥</small>'+fmt(s.balance)+'</div><div class="hero-pair"><div><label>'+icon("down")+' Income</label><strong>'+money(s.income)+'</strong></div><div><label>'+icon("up")+' Expenses</label><strong>'+money(s.spent)+'</strong></div></div></div>'+flowChart(s)+'</section>';
   }
   function spending(s) {
-    const sorted = [...Ledger.expenses].sort((a,b)=>s.totals[b]-s.totals[a]);
-    let cursor=0;
-    const stops=sorted.filter(c=>s.totals[c]).map(c=>{ const start=cursor; cursor+=s.totals[c]/s.spent*100;return Ledger.categories[c][2]+' '+start+'% '+cursor+'%'; });
-    const chart = stops.length ? 'conic-gradient('+stops.join(",")+')' : '#e8e6ed';
-    return '<section class="panel breakdown"><div class="panel-head"><h2>支出结构</h2><span class="subtle">按金额占比</span></div><div class="mix"><div class="donut" role="img" aria-label="各分类支出占比，详见右侧分类列表" style="background:'+chart+'"><div><strong>'+sorted.filter(c=>s.totals[c]>0).length+'</strong><small>支出类别</small></div></div><div class="legend">'+sorted.map(c=>'<div><i style="background:'+Ledger.categories[c][2]+'"></i><span>'+Ledger.categories[c][0]+'</span><b>'+pct(s.totals[c],s.spent)+'%</b></div>').join("")+'</div></div></section>';
+    const sorted = [...Ledger.expenses].sort((a,b) => s.totals[b]-s.totals[a]);
+    const largest = s.totals[sorted[0]];
+    const rows = sorted.map(c => {
+      const amount = s.totals[c], over = amount > s.plan[c];
+      const width = largest ? 100 * amount / largest : 0;
+      const share = s.spent ? 100 * amount / s.spent : 0;
+      return '<li class="'+(over?'is-over':'')+'"><span class="spending-name">'+Ledger.categories[c][0]+
+        (over?'<span class="sr"> (over budget)</span>':'')+'</span>'+
+        '<span class="spending-track" aria-hidden="true"><i style="width:'+width.toFixed(3)+'%"></i></span>'+
+        '<strong class="spending-amount">'+money(amount)+'</strong><span class="spending-share">'+share.toFixed(1)+'%</span></li>';
+    }).join('');
+    const key = sorted.some(c=>s.totals[c]>s.plan[c]) ? '<span class="spending-key"><i></i>Over Budget</span>' : '';
+    return '<section class="panel breakdown"><div class="panel-head"><h2>Spending by Category</h2>'+key+
+      '</div><ol class="spending-list" aria-label="Spending by category, ranked by amount, with each category’s share of total spending">'+rows+'</ol></section>';
   }
   function meter(value,limit) {
     return '<div class="meter" aria-hidden="true"><i style="width:'+Math.min(100,100*value/limit)+'%"></i></div>';
   }
   function budgetStatus(s) {
     const excess = Ledger.expenses.filter(c => s.totals[c] > s.plan[c]), over = s.spent > s.plan.total;
-    const link = '<a class="text-link" href="#budget">管理预算 '+icon("right")+'</a>';
     const overspend = excess.reduce((sum,c)=>sum+s.totals[c]-s.plan[c],0);
-    const names = excess.length>2 ? excess.length+' 个分类' : excess.map(c=>Ledger.categories[c][0]).join('、');
-    const detail = excess.length ? names+'已超 '+money(overspend) : '各分类支出均在预算内';
-    return '<section class="panel budget-state"><div class="panel-head"><h2>预算进度</h2>'+link+'</div><div class="usage '+(over?'over':'')+'"><span><b>'+pct(s.spent,s.plan.total)+'</b>%</span><small>已使用</small></div>'+meter(s.spent,s.plan.total)+'<div class="spread"><span>月度上限</span><b>'+money(s.plan.total)+'</b></div><div class="signal '+(over||excess.length?'warn':'ok')+'">'+icon(over||excess.length?'alert':'check')+'<span>'+(over?'总预算已超 '+money(s.spent-s.plan.total)+' · ':'')+detail+'</span></div></section>';
+    const names = excess.length>2 ? excess.length+' categories' : excess.map(c=>Ledger.categories[c][0]).join(' and ');
+    const detail = excess.length ? names+(excess.length===1?' is ':' are ')+money(overspend)+' over budget'+(excess.length>1?' in total.':'.') : 'All categories are within budget.';
+    const room = Math.abs(s.plan.total-s.spent);
+    return '<section class="panel budget-state'+(over?' total-over':'')+'"><div class="panel-head"><h2>Budget Progress</h2>'+
+      '<a class="text-link" href="#budget">Manage budgets '+icon("right")+'</a></div>'+
+      '<div class="usage"><span><b>'+pct(s.spent,s.plan.total)+'</b>%</span><small>Used</small></div>'+meter(s.spent,s.plan.total)+
+      '<div class="budget-figures"><div><small>Monthly limit</small><b>'+money(s.plan.total)+'</b></div><div><small>'+
+      (over?'Over Budget':'Remaining')+'</small><b>'+money(room)+'</b></div></div>'+
+      '<div class="signal '+(over||excess.length?'warn':'ok')+'">'+icon(over||excess.length?'alert':'check')+
+      '<span>'+(over?'Monthly budget exceeded by '+money(room)+'. ':'')+detail+'</span></div></section>';
   }
-  function rowList(rows, compact) {
-    if (!rows.length) return '<div class="empty">'+icon("empty")+'<strong>没有符合条件的流水</strong><span>可以记一笔，或查看其他月份和筛选条件。</span></div>';
-    return '<div class="transactions">'+rows.map(r => '<button class="transaction" data-action="edit" data-id="'+esc(r.id)+'" aria-label="编辑 '+esc(r.note||Ledger.categories[r.cat][0])+'">'+catIcon(r.cat)+'<span class="tx-title"><b>'+esc(r.note||Ledger.categories[r.cat][0])+'</b><small>'+Ledger.categories[r.cat][0]+'</small></span><time datetime="'+r.date+'">'+r.date.slice(5).replace("-"," / ")+'</time><strong class="'+(Ledger.isIncome(r.cat)?'positive':'')+'">'+(Ledger.isIncome(r.cat)?'+':'−')+money(r.cents)+'</strong>'+(compact?'':'<span class="row-edit">'+icon("edit")+'</span>')+'</button>').join("")+'</div>';
+  function rowList(rows, compact, summary) {
+    if (!rows.length) return '<div class="empty">'+icon("empty")+'<strong>No matching transactions</strong><span>Add an entry, try another month, or adjust your filters.</span></div>';
+    return '<div class="transactions">'+rows.map(r => '<button class="transaction" data-action="edit" data-id="'+esc(r.id)+'" aria-label="Edit '+esc(r.note||Ledger.categories[r.cat][0])+'">'+catIcon(r.cat,summary.totals[r.cat] > summary.plan[r.cat])+'<span class="tx-title"><b>'+esc(r.note||Ledger.categories[r.cat][0])+'</b><small>'+Ledger.categories[r.cat][0]+'</small></span><time datetime="'+r.date+'">'+shortDate(r.date)+'</time><strong class="'+(Ledger.isIncome(r.cat)?'positive':'')+'">'+(Ledger.isIncome(r.cat)?'+':'−')+money(r.cents)+'</strong>'+(compact?'':'<span class="row-edit">'+icon("edit")+'</span>')+'</button>').join("")+'</div>';
   }
   function overview(s) {
-    return hero(s)+'<div class="overview-grid">'+spending(s)+budgetStatus(s)+'</div><section class="panel"><div class="panel-head"><h2>近期流水</h2><a class="text-link" href="#ledger">全部 '+s.rows.length+' 笔 '+icon("right")+'</a></div>'+rowList(s.rows.slice(0,4),true)+'</section>';
+    return hero(s)+'<div class="overview-grid">'+spending(s)+budgetStatus(s)+'</div><section class="panel"><div class="panel-head"><h2>Recent Transactions</h2><a class="text-link" href="#ledger">View all '+s.rows.length+' '+icon("right")+'</a></div>'+rowList(s.rows.slice(0,4),true,s)+'</section>';
   }
   function metrics(cards) {
     return '<div class="metrics">'+cards.map(([label,value,kind])=>'<div><span>'+label+'</span><strong class="'+(kind||'')+'">'+value+'</strong></div>').join("")+'</div>';
   }
   function ledger(s, filter) {
-    return metrics([["本月收入",money(s.income),"positive"],["本月支出",money(s.spent)],["账本结余",money(s.balance)]])+
-    '<section class="panel ledger-panel"><div class="panel-head"><h2>全部流水</h2><span id="result-count" class="subtle"></span></div><div class="filters"><label class="search">'+icon("search")+'<input id="search" type="search" placeholder="搜索备注或分类" aria-label="搜索备注或分类" value="'+esc(filter.query)+'"></label><select id="type-filter" aria-label="收支类型"><option value="all">全部收支</option><option value="out">仅看支出</option><option value="in">仅看收入</option></select><select id="category-filter" aria-label="筛选分类"></select></div><div id="ledger-rows"></div></section>';
+    return metrics([["Income",money(s.income),"positive"],["Expenses",money(s.spent)],["Month-End Balance",money(s.balance)]])+
+    '<section class="panel ledger-panel"><div class="panel-head"><h2>All Transactions</h2><span id="result-count" class="subtle"></span></div><div class="filters"><label class="search">'+icon("search")+'<input id="search" type="search" placeholder="Search notes or categories" aria-label="Search notes or categories" value="'+esc(filter.query)+'"></label><select id="type-filter" aria-label="Transaction type"><option value="all">All types</option><option value="out">Expenses</option><option value="in">Income</option></select><select id="category-filter" aria-label="Filter by category"></select></div><div id="ledger-rows"></div></section>';
   }
   function budget(s) {
     const left = s.plan.total-s.spent;
-    return '<section class="budget-summary"><div class="cap-head"><span>'+icon("wallet")+' 月度总预算</span><button class="quiet" data-action="limit" data-cat="total">'+icon("edit")+' 调整上限</button></div><div class="cap-figures"><strong>'+money(s.plan.total)+'</strong><span>已支出 <b>'+money(s.spent)+'</b></span></div>'+meter(s.spent,s.plan.total)+'<p class="'+(left<0?'negative':'')+'">'+(left<0?'总预算已超支 ':'本月还可支出 ')+'<b>'+money(Math.abs(left))+'</b></p></section><div class="section-head"><h2>分类预算</h2><span class="subtle">按月单独设置</span></div><div class="envelopes">'+Ledger.expenses.map(c=>{
+    const excess = c => Math.max(0,s.totals[c]-s.plan[c]);
+    const categories = [...Ledger.expenses].sort((a,b)=>excess(b)-excess(a));
+    const cards = categories.map(c=>{
       const used=s.totals[c], cap=s.plan[c], over=used>cap;
-      return '<article class="panel envelope '+(over?'exceeded':'')+'" style="--cat:'+Ledger.categories[c][2]+'"><div class="panel-head"><span class="category-name">'+catIcon(c)+'<b>'+Ledger.categories[c][0]+'</b></span><button class="edit-icon" data-action="limit" data-cat="'+c+'" aria-label="调整'+Ledger.categories[c][0]+'预算">'+icon("edit")+'</button></div><div class="env-fig"><strong>'+money(used)+'</strong><span> / '+money(cap)+'</span></div>'+meter(used,cap)+'<div class="spread"><span>'+(over?'超出 ':'可用 ')+money(Math.abs(cap-used))+'</span><b>'+pct(used,cap)+'%</b></div></article>';
-    }).join("")+'</div>';
+      return '<article class="panel envelope '+(over?'exceeded':'')+'"><div class="panel-head">'+
+        '<span class="category-name">'+catIcon(c,over)+'<b>'+Ledger.categories[c][0]+'</b></span>'+
+        '<button class="edit-icon" data-action="limit" data-cat="'+c+'" aria-label="Edit budget for '+Ledger.categories[c][0]+'">'+icon("edit")+'</button></div>'+
+        '<div class="env-fig"><strong>'+money(used)+'</strong><span> / '+money(cap)+'</span></div>'+meter(used,cap)+
+        '<div class="spread"><span>'+money(Math.abs(cap-used))+(over?' over':' left')+'</span><b>'+pct(used,cap)+'%</b></div></article>';
+    }).join('');
+    return '<section class="budget-summary'+(left<0?' total-over':'')+'"><div class="cap-head"><span>'+icon("wallet")+
+      ' Monthly Budget</span><button class="quiet" data-action="limit" data-cat="total">'+icon("edit")+' Edit limit</button></div>'+
+      '<div class="cap-figures"><strong>'+money(s.plan.total)+'</strong><span>Spent <b>'+money(s.spent)+'</b></span></div>'+
+      meter(s.spent,s.plan.total)+'<p class="'+(left<0?'negative':'')+'">'+(left<0?'Over Budget ':'Left to spend ')+
+      '<b>'+money(Math.abs(left))+'</b></p></section><div class="section-head"><h2>Category Budgets</h2>'+
+      '<span class="subtle">Limits apply to this month</span></div><div class="envelopes">'+cards+'</div>';
   }
-  return {icon, esc, fmt, money, opts, periodName, rowList, overview, ledger, budget};
+  return {icon, esc, fmt, money, opts, periodName, periodRange, shortDate, rowList, overview, ledger, budget};
 })();
